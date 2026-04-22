@@ -1,0 +1,149 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import random
+import string
+import json
+import os
+
+class PasswordGenerator:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Random Password Generator")
+        self.history = []
+        self.load_history()
+        
+        self.setup_ui()
+    
+    def setup_ui(self):
+        # Ползунок длины пароля (8–32 символа)
+        tk.Label(self.root, text="Длина пароля (8–32):").grid(row=0, column=0, padx=5, pady=5, sticky="w")
+        self.length_var = tk.IntVar(value=12)
+        length_scale = ttk.Scale(
+            self.root,
+            from_=8, to=32,
+            variable=self.length_var,
+            orient="horizontal"
+        )
+        length_scale.grid(row=0, column=1, padx=5, pady=5, sticky="ew")
+        
+        self.length_label = tk.Label(self.root, text="12")
+        self.length_label.grid(row=0, column=2, padx=5, pady=5)
+        
+        length_scale.config(command=self.update_length_display)
+
+        # Чекбоксы для выбора символов
+        tk.Label(self.root, text="Использовать:").grid(row=1, column=0, padx=5, pady=5, sticky="w")
+        
+        self.use_letters = tk.BooleanVar(value=True)
+        self.use_digits = tk.BooleanVar(value=True)
+        self.use_special = tk.BooleanVar(value=False)
+        
+        ttk.Checkbutton(self.root, text="Буквы (A-Z, a-z)", variable=self.use_letters).grid(row=2, column=0, padx=5, pady=2, sticky="w")
+        ttk.Checkbutton(self.root, text="Цифры (0-9)", variable=self.use_digits).grid(row=3, column=0, padx=5, pady=2, sticky="w")
+        ttk.Checkbutton(self.root, text="Специальные символы (!@#$%)", variable=self.use_special).grid(row=4, column=0, padx=5, pady=2, sticky="w")
+
+        # Кнопка генерации
+        tk.Button(self.root, text="Сгенерировать пароль", command=self.generate_password).grid(
+            row=5, column=0, columnspan=3, pady=10
+        )
+
+        # Поле отображения пароля
+        tk.Label(self.root, text="Сгенерированный пароль:").grid(row=6, column=0, padx=5, pady=5, sticky="w")
+        self.password_var = tk.StringVar()
+        password_entry = tk.Entry(self.root, textvariable=self.password_var, width=40)
+        password_entry.grid(row=6, column=1, columnspan=2, padx=5, pady=5, sticky="ew")
+
+        # Таблица истории
+        tk.Label(self.root, text="История паролей:").grid(row=7, column=0, padx=5, pady=5, sticky="w")
+        self.history_tree = ttk.Treeview(self.root, columns=("Пароль", "Длина", "Символы"), show="headings")
+        self.history_tree.heading("Пароль", text="Пароль")
+        self.history_tree.heading("Длина", text="Длина")
+        self.history_tree.heading("Символы", text="Используемые символы")
+        self.history_tree.grid(row=8, column=0, columnspan=3, padx=5, pady=5, sticky="nsew")
+
+        # Настройка растяжения
+        self.root.grid_rowconfigure(8, weight=1)
+        self.root.grid_columnconfigure(1, weight=1)
+
+    def update_length_display(self, value):
+        """Обновление отображения длины пароля"""
+        self.length_label.config(text=str(int(float(value))))
+
+
+    def validate_input(self):
+        """Проверка корректности ввода"""
+        length = self.length_var.get()
+        if length < 8 or length > 32:
+            messagebox.showerror("Ошибка", "Длина пароля должна быть от 8 до 32 символов")
+            return False
+
+        if not (self.use_letters.get() or self.use_digits.get() or self.use_special.get()):
+            messagebox.showerror("Ошибка", "Выберите хотя бы один тип символов")
+            return False
+
+        return True
+
+    def generate_password(self):
+        """Генерация случайного пароля"""
+        if not self.validate_input():
+            return
+
+        # Формирование набора символов
+        chars = ""
+        if self.use_letters.get():
+            chars += string.ascii_letters
+        if self.use_digits.get():
+            chars += string.digits
+        if self.use_special.get():
+            chars += "!@#$%^&*"
+
+        # Генерация пароля
+        password = ''.join(random.choice(chars) for _ in range(self.length_var.get()))
+        self.password_var.set(password)
+
+        # Добавление в историю
+        used_chars = ""
+        if self.use_letters.get(): used_chars += "Буквы "
+        if self.use_digits.get(): used_chars += "Цифры "
+        if self.use_special.get(): used_chars += "Спецсимволы"
+
+        record = {
+            "password": password,
+            "length": self.length_var.get(),
+            "characters": used_chars.strip()
+        }
+        self.history.append(record)
+        self.save_history()
+        self.update_history_table()
+
+    def update_history_table(self):
+        """Обновление таблицы истории"""
+        for item in self.history_tree.get_children():
+            self.history_tree.delete(item)
+
+        for record in reversed(self.history[-20:]):  # Последние 20 записей
+            self.history_tree.insert("", "end", values=(
+                record["password"],
+                record["length"],
+                record["characters"]
+            ))
+
+    def load_history(self):
+        """Загрузка истории из JSON"""
+        try:
+            if os.path.exists("passwords_history.json"):
+                with open("passwords_history.json", "r", encoding="utf-8") as f:
+                    self.history = json.load(f)
+        except Exception as e:
+            messagebox.showwarning("Предупреждение", f"Не удалось загрузить историю: {e}")
+
+    def save_history(self):
+        """Сохранение истории в JSON"""
+        try:
+            with open("passwords_history.json", "w", encoding="utf-8") as f:
+                json.dump(self.history, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить историю: {e}")
+
+if __name__ == "__main__":
+    root = tk
